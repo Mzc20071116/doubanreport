@@ -17,7 +17,7 @@ import android.widget.Button
 class MainActivity : androidx.appcompat.app.AppCompatActivity() {
 
     // 模拟器访问电脑本机后端
-    private val BACKEND = "http://10.0.2.2:8080"
+    private val BACKEND = "https://doubanreport.onrender.com"
 
     private lateinit var webView: WebView
     private lateinit var tvInfo: TextView
