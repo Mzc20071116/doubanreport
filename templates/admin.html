@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>投诉任务管理</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#f5f5f5;font-family:-apple-system,"Segoe UI",sans-serif;padding:20px;color:#333}
+.wrap{max-width:900px;margin:0 auto}
+h1{font-size:20px;margin-bottom:16px;color:#ff6600}
+.card{background:#fff;border-radius:10px;padding:20px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
+label{display:block;font-size:12px;color:#888;margin:10px 0 4px}
+input,select,button{font-size:14px;padding:10px;border:1px solid #ddd;border-radius:6px;width:100%}
+button{background:#ff6600;color:#fff;border:none;cursor:pointer;font-weight:600;margin-top:14px}
+button.gray{background:#888}button.red{background:#cc3333}button.green{background:#33aa55}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid #eee}
+th{background:#fafafa;color:#666}
+.badge{padding:2px 8px;border-radius:4px;font-size:11px;color:#fff}
+.b-pending{background:#999}.b-running{background:#3377cc}.b-paused{background:#dd9900}
+.b-completed{background:#33aa55}.b-failed{background:#cc3333}
+.stat{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.stat div{flex:1;min-width:100px;background:#fafafa;padding:12px;border-radius:8px;text-align:center}
+.stat b{display:block;font-size:22px;color:#ff6600}
+pre{background:#1a1a1a;color:#0f0;padding:12px;border-radius:6px;font-size:11px;max-height:300px;overflow:auto;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>🛠 投诉任务管理面板</h1>
+
+<div class="card">
+  <h3 style="margin-bottom:8px">➕ 创建任务</h3>
+  <label>帖子ID (topic_id)</label><input id="f_topic" value="509833043">
+  <label>小组ID (group_id)</label><input id="f_group" value="760866">
+  <label>投诉理由</label>
+  <select id="f_reason"></select>
+  <label>目标人数</label><input id="f_count" type="number" value="300">
+  <button onclick="createTask()">创建任务</button>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:8px">📊 任务列表</h3>
+  <div class="stat" id="stats"></div>
+  <table><thead><tr><th>任务</th><th>理由</th><th>帖子</th><th>进度</th><th>状态</th><th>操作</th></tr></thead>
+  <tbody id="taskBody"></tbody></table>
+  <button class="gray" onclick="loadAll()">🔄 刷新</button>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:8px">📝 最近记录</h3>
+  <pre id="logBox">点击刷新加载...</pre>
+  <button class="gray" onclick="loadLogs()">加载记录</button>
+</div>
+</div>
+
+<script>
+const DICT={"引战":7,"水军养号":79,"谩骂攻击":1,"泄露隐私":1,"煽动性言论":1,"开盒行为":1,"煽动言论":2,"其他政治有害信息":2,"低俗内容":3,"其他不实信息":4,"侮辱谩骂":5,"人身攻击":5,"涉未成年人":6,"鼓动粉丝攀比":6,"网络水军":6,"干扰舆论":6,"造谣爆料":6,"挂人引战":6,"内容来源不明":6,"邪教相关":7,"恐怖血腥":7,"其他违法违规信息":7,"非法外链":7,"诱导不良行为":8,"儿童色情":8,"其他涉未成年人有害信息":8,"AI造假":11,"其他AI违规信息":11};
+
+Object.keys(DICT).forEach(k=>{
+  const o=document.createElement('option');o.value=k;o.textContent=`${k} (type=${DICT[k]})`;
+  document.getElementById('f_reason').appendChild(o);
+});
+
+function createTask(){
+  const body={topic_id:f_topic.value,group_id:f_group.value,reason:f_reason.value,target_count:+f_count.value};
+  fetch('/api/task/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(r=>r.json()).then(res=>{alert('任务已创建: '+res.task_id);loadAll();});
+}
+
+function act(id,a){
+  fetch(`/api/task/${id}/${a}`,{method:'POST'}).then(r=>r.json()).then(()=>loadAll());
+}
+
+function loadAll(){
+  fetch('/api/task/list').then(r=>r.json()).then(d=>{
+    const tb=document.getElementById('taskBody');tb.innerHTML='';
+    let ts=0,sc=0,fc=0;
+    d.tasks.forEach(t=>{
+      ts++;sc+=t.success_count;fc+=t.failed_count;
+      const pct=t.target_count?Math.round((t.success_count+t.failed_count)/t.target_count*100):0;
+      tb.innerHTML+=`<tr>
+        <td>${t.task_id}</td><td>${t.reason}</td><td>${t.topic_id}</td>
+        <td>${t.success_count}✓/${t.failed_count}✗ (${pct}%)</td>
+        <td><span class="badge b-${t.status}">${t.status}</span></td>
+        <td>
+          ${t.status!=='paused'?`<button class="gray" style="width:auto;padding:4px 8px" onclick="act('${t.task_id}','pause')">暂停</button>`:''}
+          ${t.status==='paused'?`<button class="green" style="width:auto;padding:4px 8px" onclick="act('${t.task_id}','resume')">恢复</button>`:''}
+          <button class="red" style="width:auto;padding:4px 8px" onclick="act('${t.task_id}','reset')">重置</button>
+        </td></tr>`;
+    });
+    document.getElementById('stats').innerHTML=`
+      <div><b>${ts}</b>任务</div><div><b>${sc}</b>成功</div>
+      <div><b>${fc}</b>失败</div><div><b>${ts-sc-fc}</b>待处理</div>`;
+  });
+}
+
+function loadLogs(){
+  fetch('/api/report/list').then(r=>r.json()).then(d=>{
+    document.getElementById('logBox').textContent=JSON.stringify(d.list.slice(-30),null,2);
+  });
+}
+loadAll();
+</script>
+</body>
+</html>

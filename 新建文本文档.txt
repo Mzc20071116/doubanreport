@@ -1,0 +1,35 @@
+from flask import Flask, request, jsonify, render_template
+from flask_cors import CORS
+from datetime import datetime
+
+app = Flask(__name__)
+CORS(app)
+
+results = []
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/api/report', methods=['POST'])
+def report():
+    """接收网页前端上报的投诉结果"""
+    data = request.get_json(silent=True) or {}
+    data['time'] = datetime.now().isoformat()
+    data['ip'] = request.remote_addr
+    results.append(data)
+    print(f"[{data['time']}] {data.get('status')} - {data.get('reason')} from {data['ip']}")
+    return jsonify({'code': 0, 'msg': 'received'})
+
+@app.route('/api/list')
+def list_results():
+    """查看所有投诉记录"""
+    return jsonify({
+        'total': len(results),
+        'success': len([r for r in results if r.get('status') == 'OK']),
+        'failed': len([r for r in results if r.get('status') != 'OK']),
+        'list': results
+    })
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=8080, debug=True)
