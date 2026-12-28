@@ -172,8 +172,7 @@ def report_stats():
         }
     return jsonify({'by_task': by_task, 'cookies': len(cookies)})
 
-# server.py 底部
-app = Flask(__name__)
+
 # ...你的路由...
 
 if __name__ == "__main__":
